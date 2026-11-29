@@ -109,8 +109,12 @@ the parameter count exactly.
 > Its *Refers to* box has its own input limit — past some threshold the text will not
 > paste in at all. Excel never parses it, so no amount of shortening prose, stripping
 > the help table or fixing syntax makes any difference. Measured in Excel 365: a
-> ~130-char LAMBDA carrying every 5G feature pastes cleanly, and a 2,800-char one will
-> not enter the box. The exact cut-off between those two was not measured.
+> ~130-char LAMBDA carrying every 5G feature pastes cleanly, a 783-char single-line
+> LAMBDA (no comments, short LET names) also pastes and works (user-confirmed,
+> Oct 15 2026), and a 2,800-char one will not enter the box. The exact cut-off
+> between 783 and 2,800 was not measured. When a user wants a Name Manager
+> version, compact it to one line under ~800 characters and say that is the
+> largest size known to work.
 >
 > Size is the only limit here. **Recursion is fine** — a self-referencing name can be
 > created in one step, no placeholder needed (verified in Excel 365). The older

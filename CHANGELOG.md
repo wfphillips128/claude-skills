@@ -2,6 +2,11 @@
 
 One entry per publish. Newest first. Generated from the diff.
 
+## 2026-11-29
+
+- Changed: excel-dev (manifest) (1 file)
+- Changed: excel-dev / convert-to-5g (1 file)
+
 ## 2026-10-15
 
 - Added: docs (4 files)
