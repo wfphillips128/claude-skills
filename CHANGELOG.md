@@ -2,6 +2,11 @@
 
 One entry per publish. Newest first. Generated from the diff.
 
+## 2026-12-26
+
+- Changed: claude-workflow (manifest) (1 file)
+- Changed: claude-workflow / copyconvo (2 files)
+
 ## 2026-11-29
 
 - Changed: excel-dev (manifest) (1 file)

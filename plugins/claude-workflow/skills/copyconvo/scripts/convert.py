@@ -16,17 +16,23 @@ the dialogue first. The output is a single .html file with all CSS inlined, so
 it opens in any browser on any machine with no dependencies.
 
 Usage:
-    python convert.py INPUT.jsonl [-o OUTPUT.html] [--no-tools] [--title "..."]
+    python convert.py INPUT.jsonl [-o OUTPUT] [--no-tools] [--title "..."]
 
+    -o           Output .html file, or an existing folder. Without it, the file
+                 goes in the project folder the conversation ran in, named
+                 "<title> - Conversation <YYYY-MM-DD>.html". Automatic names
+                 never overwrite: a repeat gets " (2)", " (3)" and so on.
     --no-tools   Omit tool calls/results entirely (dialogue only).
     --title      Override the page title (defaults to the transcript's
-                 ai-title, then the filename).
+                 own title, then the filename).
 """
 
 import argparse
 import html
 import json
+import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 
@@ -49,12 +55,17 @@ def _text_from_content(content):
 
 
 def parse_transcript(path):
-    """Read the .jsonl and return (title, [turns]).
+    """Read the .jsonl and return (title, [turns], info).
+
+    info holds "cwd" (the folder the session started in) and "date" (local
+    date of the last message, YYYY-MM-DD). Either is None if not recorded.
 
     Each turn is a dict: {"role", "blocks"} where blocks is a list of
     ("text"|"tool_use"|"tool_result"|"thinking", payload) tuples.
     """
-    title = None
+    ai_title = None
+    custom_title = None  # set when the user renames the session; it wins
+    info = {"cwd": None, "date": None}
     turns = []
 
     with open(path, "r", encoding="utf-8") as fh:
@@ -70,12 +81,20 @@ def parse_transcript(path):
             rtype = rec.get("type")
 
             # Grab the human-friendly title if the transcript carries one.
-            if rtype == "ai-title" and rec.get("aiTitle") and not title:
-                title = rec["aiTitle"]
+            # Titles can be rewritten during a session, so the last one counts.
+            if rtype == "ai-title":
+                ai_title = rec.get("aiTitle") or ai_title
+                continue
+            if rtype == "custom-title":
+                custom_title = rec.get("customTitle") or custom_title
                 continue
 
             if rtype not in ("user", "assistant"):
                 continue
+
+            # The first cwd is the project folder; later ones can be subfolders.
+            info["cwd"] = info["cwd"] or rec.get("cwd")
+            info["date"] = _local_date(rec.get("timestamp")) or info["date"]
 
             message = rec.get("message") or {}
             role = message.get("role", rtype)
@@ -112,7 +131,46 @@ def parse_transcript(path):
             if blocks:
                 turns.append({"role": role, "blocks": blocks})
 
-    return title, turns
+    return custom_title or ai_title, turns, info
+
+
+def _local_date(timestamp):
+    """Turn a UTC timestamp like 2026-01-31T20:28:53.813Z into a local date."""
+    try:
+        moment = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        return moment.astimezone().strftime("%Y-%m-%d")
+    except (AttributeError, ValueError):
+        return None
+
+
+def readable_name(title, date):
+    """Build a file name (no extension) that Windows, Mac and Linux accept."""
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", title or "")
+    name = re.sub(r"\s+", " ", name).strip(" .")[:80].rstrip(" .")
+    name = f"{name} - Conversation" if name else "Claude conversation"
+    return f"{name} {date}" if date else name
+
+
+def default_folder(in_path, info):
+    """The conversation's project folder, or the transcript's if it is gone."""
+    if info["cwd"] and Path(info["cwd"]).is_dir():
+        return Path(info["cwd"])
+    return in_path.parent
+
+
+def unused_path(folder, name):
+    """folder/name.html, adding (2), (3)... rather than overwriting a file."""
+    path = folder / f"{name}.html"
+    n = 2
+    while path.exists():
+        path = folder / f"{name} ({n}).html"
+        n += 1
+    return path
+
+
+def in_git_repo(folder):
+    folder = folder.resolve()
+    return any((p / ".git").exists() for p in (folder, *folder.parents))
 
 
 def _esc(text):
@@ -209,8 +267,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("input", help="Path to the .jsonl transcript")
-    parser.add_argument("-o", "--output", help="Output .html path "
-                        "(defaults to the input name with .html)")
+    parser.add_argument("-o", "--output", help="Output .html path or existing "
+                        "folder (defaults to a readable name in the "
+                        "conversation's project folder)")
     parser.add_argument("--no-tools", action="store_true",
                         help="Omit tool calls/results and thinking")
     parser.add_argument("--title", help="Override the page title")
@@ -221,19 +280,29 @@ def main(argv=None):
         print(f"error: file not found: {in_path}", file=sys.stderr)
         return 1
 
-    title, turns = parse_transcript(in_path)
+    title, turns, info = parse_transcript(in_path)
     if not turns:
         print("error: no user/assistant messages found in transcript",
               file=sys.stderr)
         return 1
 
     page_title = args.title or title or in_path.stem
-    out_path = Path(args.output) if args.output else in_path.with_suffix(".html")
+    if args.output and not Path(args.output).is_dir():
+        out_path = Path(args.output)  # an exact file name: use it as given
+    else:
+        folder = Path(args.output) if args.output else default_folder(in_path, info)
+        out_path = unused_path(folder, readable_name(args.title or title, info["date"]))
 
     page = render_html(page_title, turns, include_tools=not args.no_tools)
     out_path.write_text(page, encoding="utf-8")
 
+    # Titles can hold characters an older Windows console cannot print.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     print(f"Wrote {out_path}  ({len(turns)} messages)")
+    if in_git_repo(out_path.parent):
+        print("note: this folder is inside a git repository; "
+              "do not commit the export by accident")
     return 0
 
 

@@ -29,10 +29,14 @@ Run it with the user's Python; don't reimplement it inline.
 ```powershell
 python `
   "scripts/convert.py" `
-  "<input.jsonl>" -o "<output.html>"
+  "<input.jsonl>"
 ```
 
+With no `-o`, the script picks the location and name itself (see step 2).
+
 Flags:
+- `-o "<path>"` — save somewhere else. Give an existing folder to keep the
+  readable name, or a full `.html` path to choose the name too.
 - `--no-tools` — omit tool calls, results, and thinking; keep only the
   user/assistant dialogue. Good for the cleanest read.
 - `--title "..."` — override the page title (otherwise it uses the
@@ -70,9 +74,15 @@ search text "gl", not a count.
    session — don't silently export it; prefer completed conversations unless the
    user explicitly wants the current one.
 
-2. **Pick the output location.** Default to the same folder as the input with a
-   `.html` extension, unless the user wants it somewhere specific (e.g. a shared
-   drive or their Desktop to hand off).
+2. **Let the script place and name the file.** By default it goes in the
+   project folder the conversation ran in, as
+   `<conversation title> - Conversation <YYYY-MM-DD>.html` (the date of the last
+   message). An existing file is never overwritten; a repeat export gets
+   ` (2)`. If the project folder no longer exists, the file goes beside the
+   transcript, so tell the user. Pass `-o` only when they want it somewhere
+   specific (e.g. a shared drive or their Desktop). An exact `-o` file name does
+   overwrite, so check that path first. If the title is unhelpful, pass
+   `--title` with a better one.
 
 3. **Decide on tool calls.** Default is to include them (collapsed). If the user
    just wants the conversation to read, or it's going to a non-technical
@@ -82,7 +92,9 @@ search text "gl", not a count.
    was selected (a count > 1), run the script once per file — it takes a single
    input — and list every `.html` produced. Mention they can double-click the
    `.html` to open it, and that it's fully self-contained (safe to email or
-   copy to another machine).
+   copy to another machine). If the script notes that the folder is inside a git
+   repository, pass that on: the export can hold private details and shouldn't be
+   committed by accident.
 
 ## Notes
 
